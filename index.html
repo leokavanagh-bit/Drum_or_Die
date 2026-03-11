@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Drum or DIE!!!1!</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+body {
+  background: #b2bac4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100vh;
+  overflow: hidden;
+  font-family: 'Courier New', monospace;
+}
+
+#game-wrapper {
+  width: 100%;
+  max-width: 430px;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+#title {
+  text-align: center;
+  font-size: clamp(1.2rem, 4.5vw, 1.8rem);
+  color: #3d4e5c;
+  padding: 8px 0 4px;
+  font-weight: bold;
+  letter-spacing: 2px;
+  flex-shrink: 0;
+  image-rendering: pixelated;
+}
+
+#canvas-container {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+#game-canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+
+#lane-canvas {
+  width: 100%;
+  height: clamp(60px, 10vh, 80px);
+  display: block;
+  flex-shrink: 0;
+  image-rendering: pixelated;
+}
+
+/* Cross button layout: snare(left tall), hihat(top mid), kick(right tall), tom(bot mid) */
+#buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 6px;
+  padding: 6px;
+  flex-shrink: 0;
+  height: clamp(120px, 24vh, 190px);
+}
+
+.drum-btn {
+  border: none;
+  border-radius: 4px;
+  font-size: clamp(0.7rem, 2.8vw, 1rem);
+  font-weight: bold;
+  letter-spacing: 1px;
+  cursor: pointer;
+  color: #2d3a44;
+  line-height: 1.4;
+  touch-action: manipulation;
+  user-select: none;
+  font-family: 'Courier New', monospace;
+}
+
+#snare-btn { background: #c06fd0; grid-column: 1; grid-row: 1 / 3; }
+#hihat-btn { background: #cccc00; grid-column: 2; grid-row: 1; }
+#kick-btn  { background: #78c4f0; grid-column: 3; grid-row: 1 / 3; }
+#tom-btn   { background: #22cc00; grid-column: 2; grid-row: 2; }
+
+#start-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(10, 18, 28, 0.92);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 10;
+  gap: 0;
+}
+
+#start-overlay .s-title {
+  color: #ffff44;
+  font-size: clamp(1.4rem, 6vw, 2.2rem);
+  font-weight: bold;
+  letter-spacing: 3px;
+  text-align: center;
+  margin-bottom: 16px;
+  text-shadow: 2px 2px 0 #aa8800;
+}
+
+#start-overlay .s-line {
+  color: #aaccff;
+  font-size: clamp(0.65rem, 2.5vw, 0.85rem);
+  letter-spacing: 1px;
+  margin-bottom: 6px;
+  text-align: center;
+}
+
+#start-overlay .s-keys {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 16px;
+  margin: 14px 0 20px;
+}
+
+#start-overlay .s-key {
+  font-size: clamp(0.6rem, 2.2vw, 0.78rem);
+  letter-spacing: 1px;
+  text-align: center;
+  padding: 3px 6px;
+  border-radius: 3px;
+}
+
+#start-overlay .s-tap {
+  color: #ffffff;
+  font-size: clamp(1rem, 3.5vw, 1.3rem);
+  letter-spacing: 4px;
+  animation: blink 0.9s step-start infinite;
+}
+
+#start-overlay .s-hiscore {
+  color: #ffff44;
+  font-size: clamp(0.75rem, 2.8vw, 1rem);
+  letter-spacing: 2px;
+  margin-bottom: 18px;
+  text-shadow: 1px 1px 0 #886600;
+}
+
+#score-bar {
+  background: #1a2430;
+  color: #ccddee;
+  font-family: 'Courier New', monospace;
+  font-size: clamp(0.75rem, 2.6vw, 0.95rem);
+  font-weight: bold;
+  letter-spacing: 3px;
+  padding: 4px 12px;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+@keyframes blink { 50% { opacity: 0; } }
+</style>
+</head>
+<body>
+
+<div id="game-wrapper">
+  <div id="title">DRUM OR DIE!!!1!</div>
+
+  <div id="canvas-container">
+    <canvas id="game-canvas"></canvas>
+    <div id="start-overlay">
+      <div class="s-title">DRUM OR DIE!!!1!</div>
+      <div class="s-line">Hit blocks as they reach the marker!</div>
+      <div class="s-keys">
+        <div class="s-key" style="background:#c06fd0;color:#1a0a1a">← SNARE</div>
+        <div class="s-key" style="background:#cccc00;color:#1a1a00">↑ HI-HAT</div>
+        <div class="s-key" style="background:#78c4f0;color:#0a1a1a">→ KICK</div>
+        <div class="s-key" style="background:#22cc00;color:#001a00">↓ TOM</div>
+      </div>
+      <div class="s-hiscore" id="hi-score-display">HI: 0</div>
+      <div class="s-tap">[ TAP TO START ]</div>
+    </div>
+  </div>
+
+  <div id="score-bar"><span id="score-display">SCORE: 0</span></div>
+  <canvas id="lane-canvas"></canvas>
+
+  <div id="buttons">
+    <button class="drum-btn" id="snare-btn">SCAREY<br>SNAREY</button>
+    <button class="drum-btn" id="hihat-btn">HATTY<br>HIHAT</button>
+    <button class="drum-btn" id="kick-btn">KICKY<br>LICKY</button>
+    <button class="drum-btn" id="tom-btn">TOMMY<br>TOMTOM</button>
+  </div>
+</div>
+
+<script>
+// ── CONSTANTS ────────────────────────────────────────────────
+const BPM        = 100;
+const BEAT       = 60 / BPM;
+const HIT_WIN    = 0.20;
+const GRAVITY    = 0.00022;
+const BOOST      = -0.020;
+const MISS_PEN   = 0.010;
+const WRONG_PEN  = 0.018;
+const SCHED_AHD  = 10;
+const LOOK_BEATS = 6;
+const MARKER_FRAC = 0.13;
+const BLOCK_FRAC  = 0.64;
+
+const DRUM_TYPES  = ['kick','snare','hihat','tom'];
+const BLOCK_COLOR = { kick:'#78c4f0', snare:'#c06fd0', hihat:'#cccc00', tom:'#22cc00' };
+const FLASH_COLOR = { kick:'#cceeFF', snare:'#eeccff', hihat:'#ffff88', tom:'#aaffaa' };
+
+// ── AUDIO SETUP ──────────────────────────────────────────────
+let AC = null, masterComp = null, drumBus = null, backBus = null;
+
+function getAC() {
+  if (!AC) {
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    masterComp = AC.createDynamicsCompressor();
+    masterComp.threshold.value = -8;
+    masterComp.knee.value      = 4;
+    masterComp.ratio.value     = 5;
+    masterComp.attack.value    = 0.002;
+    masterComp.release.value   = 0.1;
+    masterComp.connect(AC.destination);
+
+    drumBus = AC.createGain(); drumBus.gain.value = 1.0; drumBus.connect(masterComp);
+    backBus = AC.createGain(); backBus.gain.value = 0.55; backBus.connect(masterComp);
+  }
+  return AC;
+}
+
+// ── DRUM SOUNDS ──────────────────────────────────────────────
+function playKick(t) {
+  const ac = getAC(); t = t || ac.currentTime;
+  // Deep sub sweep
+  const o1 = ac.createOscillator(), g1 = ac.createGain();
+  o1.type = 'sine';
+  o1.frequency.setValueAtTime(180, t);
+  o1.frequency.exponentialRampToValueAtTime(32, t + 0.40);
+  g1.gain.setValueAtTime(2.2, t);
+  g1.gain.exponentialRampToValueAtTime(0.001, t + 0.48);
+  o1.connect(g1); g1.connect(drumBus); o1.start(t); o1.stop(t + 0.5);
+  // Sub reinforcement
+  const o2 = ac.createOscillator(), g2 = ac.createGain();
+  o2.type = 'sine'; o2.frequency.value = 55;
+  g2.gain.setValueAtTime(1.2, t); g2.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+  o2.connect(g2); g2.connect(drumBus); o2.start(t); o2.stop(t + 0.32);
+  // Transient click
+  const len = Math.floor(ac.sampleRate * 0.012);
+  const cbuf = ac.createBuffer(1, len, ac.sampleRate);
+  const cd = cbuf.getChannelData(0);
+  for (let i = 0; i < len; i++) cd[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const cn = ac.createBufferSource(); cn.buffer = cbuf;
+  const cflt = ac.createBiquadFilter(); cflt.type = 'bandpass'; cflt.frequency.value = 4500; cflt.Q.value = 0.8;
+  const cg = ac.createGain(); cg.gain.value = 1.5;
+  cn.connect(cflt); cflt.connect(cg); cg.connect(drumBus); cn.start(t); cn.stop(t + 0.015);
+}
+
+function playSnare(t) {
+  const ac = getAC(); t = t || ac.currentTime;
+  // Crack: noise through bandpass
+  const len = Math.floor(ac.sampleRate * 0.22);
+  const buf = ac.createBuffer(1, len, ac.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  const ns = ac.createBufferSource(); ns.buffer = buf;
+  const flt = ac.createBiquadFilter(); flt.type = 'highpass'; flt.frequency.value = 1800;
+  const ng = ac.createGain();
+  ng.gain.setValueAtTime(2.8, t); ng.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+  ns.connect(flt); flt.connect(ng); ng.connect(drumBus); ns.start(t); ns.stop(t + 0.22);
+  // Body tone
+  const o = ac.createOscillator(), og = ac.createGain();
+  o.type = 'triangle'; o.frequency.setValueAtTime(230, t);
+  og.gain.setValueAtTime(1.4, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+  o.connect(og); og.connect(drumBus); o.start(t); o.stop(t + 0.1);
+  // Rim shot click
+  const o2 = ac.createOscillator(), g2 = ac.createGain();
+  o2.type = 'sine'; o2.frequency.setValueAtTime(1100, t);
+  g2.gain.setValueAtTime(0.8, t); g2.gain.exponentialRampToValueAtTime(0.001, t + 0.015);
+  o2.connect(g2); g2.connect(drumBus); o2.start(t); o2.stop(t + 0.02);
+}
+
+function playHihat(t) {
+  const ac = getAC(); t = t || ac.currentTime;
+  // Metallic noise
+  const len = Math.floor(ac.sampleRate * 0.06);
+  const buf = ac.createBuffer(1, len, ac.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  const ns = ac.createBufferSource(); ns.buffer = buf;
+  const flt = ac.createBiquadFilter(); flt.type = 'highpass'; flt.frequency.value = 9000;
+  const flt2 = ac.createBiquadFilter(); flt2.type = 'peaking'; flt2.frequency.value = 11000; flt2.gain.value = 8;
+  const g = ac.createGain();
+  g.gain.setValueAtTime(2.0, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+  ns.connect(flt); flt.connect(flt2); flt2.connect(g); g.connect(drumBus);
+  ns.start(t); ns.stop(t + 0.07);
+  // High metallic ping
+  const o = ac.createOscillator(), og = ac.createGain();
+  o.type = 'square'; o.frequency.value = 9800;
+  og.gain.setValueAtTime(0.3, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.02);
+  o.connect(og); og.connect(drumBus); o.start(t); o.stop(t + 0.025);
+}
+
+function playTom(t) {
+  const ac = getAC(); t = t || ac.currentTime;
+  // Tom sweep (higher than kick)
+  const o1 = ac.createOscillator(), g1 = ac.createGain();
+  o1.type = 'sine';
+  o1.frequency.setValueAtTime(220, t);
+  o1.frequency.exponentialRampToValueAtTime(80, t + 0.35);
+  g1.gain.setValueAtTime(1.8, t); g1.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+  o1.connect(g1); g1.connect(drumBus); o1.start(t); o1.stop(t + 0.48);
+  // Attack thump
+  const o2 = ac.createOscillator(), g2 = ac.createGain();
+  o2.type = 'triangle'; o2.frequency.setValueAtTime(300, t);
+  o2.frequency.exponentialRampToValueAtTime(120, t + 0.1);
+  g2.gain.setValueAtTime(1.0, t); g2.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+  o2.connect(g2); g2.connect(drumBus); o2.start(t); o2.stop(t + 0.14);
+}
+
+function playCountBeep(t) {
+  const ac = getAC();
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = 'square'; o.frequency.value = 880;
+  g.gain.setValueAtTime(0.4, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+  o.connect(g); g.connect(drumBus); o.start(t); o.stop(t + 0.08);
+}
+
+// ── C64 / SID-STYLE BACKING TRACK ───────────────────────────
+// Chord progression: Am F C G (4 bars, looping)
+const ARP_CHORDS = [
+  [220, 330, 440, 262],   // Am: A3 E4 A4 C4
+  [175, 262, 349, 220],   // F:  F3 C4 F4 A3
+  [262, 392, 524, 330],   // C:  C4 G4 C5 E4
+  [196, 294, 392, 247],   // G:  G3 D4 G4 B3
+];
+const BASS_ROOTS = [110, 87.31, 130.81, 98.00]; // A2 F2 C3 G2
+
+// Melody: [16th-note-position (0-63), freq, duration-in-16ths]
+const MELODY = [
+  [0, 330,4],[4,330,2],[6,349,2],[8,330,4],[12,294,4],
+  [16,262,8],[24,330,8],
+  [32,349,4],[36,349,2],[38,392,2],[40,349,4],[44,330,4],
+  [48,294,8],[56,220,4],[60,247,2],[62,220,2],
+];
+// Build loopPos -> note map
+const MELODY_MAP = {};
+for (const [pos, freq, dur] of MELODY) MELODY_MAP[pos] = { freq, dur };
+
+let songStart    = 0;
+let backSchedSub = -1; // last scheduled 16th-note index
+
+function schedBackingSub(subIdx) {
+  const t       = songStart + subIdx * BEAT * 0.25;
+  const loopPos = subIdx % 64;       // 4 bars * 16 16th-notes
+  const bar     = Math.floor(loopPos / 16);
+  const subInBar = loopPos % 16;
+  const beat    = Math.floor(subInBar / 4);
+  const sub     = subInBar % 4;
+
+  // Arpeggio: every 16th note
+  const arpFreq = ARP_CHORDS[bar][loopPos % 4];
+  schedArp(arpFreq, t);
+
+  // Bass: on every beat (sub === 0)
+  if (sub === 0) {
+    const bassVol = (beat === 0 || beat === 2) ? 0.30 : 0.16;
+    const bassDur = (beat === 0 || beat === 2) ? 1.8  : 0.75;
+    schedBassNote(BASS_ROOTS[bar], t, bassDur, bassVol);
+  }
+
+  // Melody: check if a note starts here
+  if (MELODY_MAP[loopPos]) {
+    const { freq, dur } = MELODY_MAP[loopPos];
+    schedMelNote(freq, t, dur);
+  }
+}
+
+function schedArp(freq, t) {
+  const ac = getAC();
+  const dur = BEAT * 0.22;
+  const o = ac.createOscillator(); o.type = 'square'; o.frequency.value = freq;
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.09, t); g.gain.setValueAtTime(0.06, t + 0.004);
+  g.gain.linearRampToValueAtTime(0, t + dur);
+  o.connect(g); g.connect(backBus); o.start(t); o.stop(t + dur + 0.01);
+}
+
+function schedBassNote(freq, t, durBeats, vol) {
+  const ac = getAC();
+  const dur = durBeats * BEAT;
+  const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = freq;
+  const flt = ac.createBiquadFilter(); flt.type = 'lowpass';
+  flt.frequency.setValueAtTime(600, t); flt.frequency.exponentialRampToValueAtTime(180, t + dur * 0.6);
+  const g = ac.createGain();
+  g.gain.setValueAtTime(vol, t); g.gain.setValueAtTime(vol * 0.65, t + 0.06);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(flt); flt.connect(g); g.connect(backBus); o.start(t); o.stop(t + dur + 0.04);
+}
+
+function schedMelNote(freq, t, dur16ths) {
+  const ac = getAC();
+  const dur = dur16ths * BEAT * 0.25;
+  const o = ac.createOscillator(); o.type = 'square'; o.frequency.value = freq;
+  // Vibrato on longer notes
+  if (dur16ths >= 4) {
+    const lfo = ac.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = 5.5;
+    const lg = ac.createGain(); lg.gain.value = 3.5;
+    lfo.connect(lg); lg.connect(o.frequency);
+    lfo.start(t + dur * 0.35); lfo.stop(t + dur + 0.05);
+  }
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(0.16, t + 0.008);
+  g.gain.setValueAtTime(0.13, t + dur - 0.015);
+  g.gain.linearRampToValueAtTime(0, t + dur);
+  o.connect(g); g.connect(backBus); o.start(t); o.stop(t + dur + 0.04);
+}
+
+function updateBackingSched() {
+  if (!gameRunning) return;
+  const now    = getAC().currentTime;
+  const target = Math.ceil((now - songStart) / (BEAT * 0.25)) + SCHED_AHD * 4;
+  while (backSchedSub < target) { backSchedSub++; schedBackingSub(backSchedSub); }
+}
+
+// ── BEAT SCHEDULER ───────────────────────────────────────────
+let beats      = [];
+let beatGenIdx = 0;
+
+function randomDrum() {
+  // Weighted: kick 28%, snare 25%, hihat 30%, tom 17%
+  const r = Math.random();
+  if (r < 0.28) return 'kick';
+  if (r < 0.53) return 'snare';
+  if (r < 0.83) return 'hihat';
+  return 'tom';
+}
+
+function generateBeats() {
+  if (!gameRunning && gameState !== 'countdown') return;
+  const now    = getAC().currentTime;
+  const target = now + SCHED_AHD * BEAT;
+  while (!beats.length || beats[beats.length - 1].time < target) {
+    beats.push({
+      time:     songStart + beatGenIdx * BEAT,
+      type:     randomDrum(),
+      scored:   false,
+      hit:      false,
+      hitFlash: 0,
+      missed:   false,
+    });
+    beatGenIdx++;
+  }
+}
+
+// ── GAME STATE ───────────────────────────────────────────────
+// states: 'start' | 'countdown' | 'playing' | 'dead'
+let gameState    = 'start';
+let gameRunning  = false;
+let charY        = 0.15;
+let charVY       = 0;
+let countdown    = 0;    // current count value shown
+let countdownEnd = 0;    // audio time when countdown finishes
+let deathTimer   = 0;
+let score        = 0;
+let highScore    = 0;
+let beatHighScore = false;
+let snareFlash   = 0, kickFlash  = 0, hihatFlash = 0, tomFlash = 0;
+let markerFlash  = 0;
+let fb           = { text: '', color: '#fff', timer: 0 };
+
+// ── INPUT ────────────────────────────────────────────────────
+function handleInput(type) {
+  const fns = { kick: playKick, snare: playSnare, hihat: playHihat, tom: playTom };
+  fns[type]();
+  if (type === 'snare') snareFlash = 1;
+  else if (type === 'kick')  kickFlash  = 1;
+  else if (type === 'hihat') hihatFlash = 1;
+  else if (type === 'tom')   tomFlash   = 1;
+  if (gameState !== 'playing') return;
+  checkTiming(type);
+}
+
+function checkTiming(type) {
+  const now = getAC().currentTime;
+  let best = null, bestDist = Infinity;
+  for (const b of beats) {
+    if (b.scored) continue;
+    const d = Math.abs(now - b.time);
+    if (d < HIT_WIN && d < bestDist) { bestDist = d; best = b; }
+  }
+  if (best) {
+    best.scored = true;
+    if (best.type === type) {
+      best.hit = true; best.hitFlash = 1; markerFlash = 1;
+      score++;
+      document.getElementById('score-display').textContent = 'SCORE: ' + score;
+      const [label, color] = bestDist < 0.07 ? ['PERFECT!', '#ffff44']
+                           : bestDist < 0.13 ? ['GOOD',     '#66ff88']
+                                             : ['OK',       '#88ccff'];
+      setFB(label, color);
+      charVY = Math.min(charVY, BOOST);
+    } else {
+      best.missed = true;
+      setFB('WRONG!', '#ff4444');
+      charVY += WRONG_PEN;
+    }
+  } else {
+    setFB('MISS!', '#ff4444');
+    charVY += MISS_PEN;
+  }
+}
+
+function setFB(t, c) { fb.text = t; fb.color = c; fb.timer = 0.55; }
+
+// ── ELEMENTS ─────────────────────────────────────────────────
+const gameCanvas = document.getElementById('game-canvas');
+const gCtx       = gameCanvas.getContext('2d');
+const laneCanvas = document.getElementById('lane-canvas');
+const lCtx       = laneCanvas.getContext('2d');
+const snareBtn   = document.getElementById('snare-btn');
+const kickBtn    = document.getElementById('kick-btn');
+const hihatBtn   = document.getElementById('hihat-btn');
+const tomBtn     = document.getElementById('tom-btn');
+const startOvl   = document.getElementById('start-overlay');
+
+function resizeAll() {
+  const gc = document.getElementById('canvas-container');
+  gameCanvas.width  = gc.clientWidth;
+  gameCanvas.height = gc.clientHeight;
+  laneCanvas.width  = laneCanvas.clientWidth;
+  laneCanvas.height = laneCanvas.clientHeight;
+}
+
+// ── PIXEL CHARACTER ──────────────────────────────────────────
+// Upside-down: feet at top, head at bottom
+const CHAR_SPRITE = [
+  [0,1,1,0,0,1,1,0],  // feet/boots
+  [0,1,1,0,0,1,1,0],  // ankles
+  [0,0,1,1,1,1,0,0],  // shins
+  [0,0,0,1,1,0,0,0],  // waist
+  [1,1,1,1,1,1,1,1],  // body + arms full width
+  [0,0,0,1,1,0,0,0],  // torso
+  [0,0,1,1,1,1,0,0],  // chest
+  [0,0,0,1,1,0,0,0],  // neck
+  [0,1,1,1,1,1,1,0],  // head
+  [0,1,0,1,1,0,1,0],  // face (eyes)
+  [0,1,1,1,1,1,1,0],  // chin
+];
+const CHAR_ROWS = CHAR_SPRITE.length;
+const CHAR_COLS = CHAR_SPRITE[0].length;
+
+function drawPixelChar(g, cx, cy, pixSz, color) {
+  g.fillStyle = color;
+  const startX = cx - (CHAR_COLS * pixSz) / 2;
+  const startY = cy - (CHAR_ROWS * pixSz) / 2;
+  for (let r = 0; r < CHAR_ROWS; r++) {
+    for (let c = 0; c < CHAR_COLS; c++) {
+      if (CHAR_SPRITE[r][c]) {
+        g.fillRect(
+          Math.round(startX + c * pixSz),
+          Math.round(startY + r * pixSz),
+          pixSz, pixSz
+        );
+      }
+    }
+  }
+}
+
+// ── LANE DRAW ────────────────────────────────────────────────
+function drawLane(now) {
+  const W  = laneCanvas.width,  H = laneCanvas.height;
+  const mX = Math.round(W * MARKER_FRAC);
+  const speed  = (W - mX) / (LOOK_BEATS * BEAT);
+  const beatPx = speed * BEAT;
+  const blockW = Math.round(beatPx * BLOCK_FRAC);
+  const blockH = Math.round(H * 0.80);
+  const blockY = Math.round((H - blockH) / 2);
+
+  lCtx.fillStyle = '#1a2430';
+  lCtx.fillRect(0, 0, W, H);
+
+  // Subtle grid lines
+  lCtx.strokeStyle = 'rgba(255,255,255,0.05)';
+  lCtx.lineWidth = 1;
+  for (let i = 0; i < W; i += Math.round(beatPx)) {
+    lCtx.beginPath(); lCtx.moveTo(i, 0); lCtx.lineTo(i, H); lCtx.stroke();
+  }
+
+  // Blocks
+  for (const b of beats) {
+    const cx = mX + (b.time - now) * speed;
+    if (cx > W + blockW || cx < mX - blockW * 3) continue;
+    const bx = Math.round(cx - blockW / 2);
+
+    if (b.hit && b.hitFlash > 0) {
+      lCtx.fillStyle = FLASH_COLOR[b.type];
+      lCtx.globalAlpha = b.hitFlash;
+    } else if (b.missed || (b.scored && !b.hit)) {
+      lCtx.fillStyle = '#3a3a4a';
+      lCtx.globalAlpha = 0.9;
+    } else {
+      lCtx.fillStyle = BLOCK_COLOR[b.type];
+      lCtx.globalAlpha = 1;
+    }
+    lCtx.fillRect(bx, blockY, blockW, blockH);
+    lCtx.globalAlpha = 1;
+
+    // Pixel-style highlight on top edge (non-missed blocks)
+    if (!b.missed && !(b.scored && !b.hit)) {
+      lCtx.fillStyle = 'rgba(255,255,255,0.35)';
+      lCtx.fillRect(bx, blockY, blockW, 2);
+    }
+  }
+
+  // Marker glow
+  if (markerFlash > 0) {
+    lCtx.save();
+    lCtx.strokeStyle = `rgba(80,255,110,${markerFlash})`;
+    lCtx.lineWidth = 3;
+    lCtx.shadowColor = '#55ff77';
+    lCtx.shadowBlur  = markerFlash * 16;
+    lCtx.beginPath(); lCtx.moveTo(mX, 0); lCtx.lineTo(mX, H); lCtx.stroke();
+    lCtx.restore();
+  }
+
+  // Green marker triangles
+  const tH = Math.round(H * 0.32), tW = Math.round(H * 0.24);
+  lCtx.fillStyle = '#33ee44';
+  lCtx.beginPath(); lCtx.moveTo(mX-tW,0); lCtx.lineTo(mX+tW,0); lCtx.lineTo(mX,tH); lCtx.fill();
+  lCtx.beginPath(); lCtx.moveTo(mX-tW,H); lCtx.lineTo(mX+tW,H); lCtx.lineTo(mX,H-tH); lCtx.fill();
+}
+
+// ── GAME CANVAS DRAW ─────────────────────────────────────────
+function drawGame(dt) {
+  const W = gameCanvas.width, H = gameCanvas.height;
+  const g = gCtx;
+
+  // Pixelated sky (slight banding for retro feel)
+  g.fillStyle = '#4a6e94';
+  g.fillRect(0, 0, W, H);
+  g.fillStyle = '#527898';
+  g.fillRect(0, H * 0.25, W, H * 0.25);
+  g.fillStyle = '#4a6e94';
+  g.fillRect(0, H * 0.5, W, H * 0.28);
+
+  // Spikes — blocky/pixelated version
+  drawPixelSpikes(g, W, H);
+
+  // Character
+  const spikeTop = H * 0.77;
+  const minY = 60, maxY = spikeTop - 55;
+  const py   = minY + charY * (maxY - minY);
+  const pixSz = Math.max(3, Math.round(H * 0.012));
+
+  let charColor = '#aabccc';
+  if (gameDead()) {
+    charColor = '#cc3333';
+    // Rotate the character 90 degrees when dead
+    g.save();
+    g.translate(W / 2, py);
+    g.rotate(Math.PI / 2);
+    drawPixelChar(g, 0, 0, pixSz, charColor);
+    g.restore();
+  } else {
+    drawPixelChar(g, W / 2, py, pixSz, charColor);
+  }
+
+  // Countdown overlay
+  if (gameState === 'countdown') {
+    g.fillStyle = 'rgba(0,0,0,0.35)';
+    g.fillRect(0, 0, W, H);
+    const now = getAC().currentTime;
+    const remaining = countdownEnd - now;
+    const beat = Math.ceil(remaining / BEAT);
+    const num  = Math.min(4, Math.max(1, beat));
+    g.fillStyle = '#ffff44';
+    g.font = `bold ${Math.round(H * 0.22)}px 'Courier New', monospace`;
+    g.textAlign = 'center';
+    g.fillText(num, W / 2, H / 2 + H * 0.08);
+    g.fillStyle = 'rgba(255,255,100,0.5)';
+    g.font = `${Math.round(H * 0.05)}px 'Courier New', monospace`;
+    g.fillText('GET READY...', W / 2, H / 2 - H * 0.12);
+  }
+
+  // Feedback text
+  if (fb.timer > 0 && gameState === 'playing') {
+    g.save();
+    g.globalAlpha = Math.min(1, fb.timer * 4);
+    g.fillStyle   = fb.color;
+    g.font = `bold ${Math.round(H * 0.06)}px 'Courier New', monospace`;
+    g.textAlign = 'center';
+    g.fillText(fb.text, W / 2, H * 0.50);
+    g.restore();
+  }
+
+  // Death overlay
+  if (gameState === 'dead') {
+    g.fillStyle = 'rgba(0,0,0,0.55)';
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = '#ff4444';
+    g.font = `bold ${Math.round(H * 0.09)}px 'Courier New', monospace`;
+    g.textAlign = 'center';
+    g.fillText('YOU DIED!', W / 2, H / 2);
+  }
+
+  // High score screen
+  if (gameState === 'highscore') {
+    g.fillStyle = 'rgba(0,0,10,0.82)';
+    g.fillRect(0, 0, W, H);
+    // Flashing gold text
+    const flash = Math.sin(Date.now() / 120) > 0;
+    g.fillStyle = flash ? '#ffff44' : '#ffaa00';
+    g.font = `bold ${Math.round(H * 0.09)}px 'Courier New', monospace`;
+    g.textAlign = 'center';
+    g.fillText('HIGH SCORE!!1!', W / 2, H * 0.40);
+    g.fillStyle = '#ffffff';
+    g.font = `bold ${Math.round(H * 0.13)}px 'Courier New', monospace`;
+    g.fillText(highScore, W / 2, H * 0.58);
+  }
+}
+
+function drawPixelSpikes(g, W, H) {
+  const floor   = H;
+  const tipTop  = H * 0.77;
+  // Back row (darker, wider spikes)
+  g.fillStyle = '#2e4460';
+  drawBlockSpikeRow(g, W, floor, tipTop + H * 0.06, 10, -W * 0.05, W / 9.5);
+  // Front row (darkest)
+  g.fillStyle = '#1e3050';
+  drawBlockSpikeRow(g, W, floor, tipTop, 7, -W * 0.03, W / 6.8);
+}
+
+function drawBlockSpikeRow(g, W, floor, tip, count, ox, sw) {
+  // Draw spikes as stacked rectangles for pixelated look
+  const steps = 6;
+  for (let i = 0; i <= count; i++) {
+    const x   = ox + i * sw;
+    const cx  = x + sw / 2;
+    const spikeH = floor - tip;
+    for (let s = 0; s < steps; s++) {
+      const frac  = (s + 1) / steps;
+      const width = sw * (1 - frac * 0.85);
+      const yTop  = floor - spikeH * frac;
+      g.fillRect(Math.round(cx - width / 2), Math.round(yTop), Math.round(width), Math.round(spikeH / steps) + 1);
+    }
+  }
+}
+
+function gameDead() { return gameState === 'dead' || gameState === 'highscore'; }
+
+// ── GAME LOOP ────────────────────────────────────────────────
+let animId = null, lastTs = null;
+
+function loop(ts) {
+  if (!lastTs) lastTs = ts;
+  const dt  = Math.min((ts - lastTs) / 1000, 0.1);
+  lastTs = ts;
+
+  const now = getAC().currentTime;
+
+  // Countdown → playing transition
+  if (gameState === 'countdown' && now >= countdownEnd) {
+    gameState   = 'playing';
+    gameRunning = true;
+  }
+
+  generateBeats();
+  if (gameState === 'playing') updateBackingSched();
+
+  // Mark misses
+  if (gameState === 'playing') {
+    for (const b of beats) {
+      if (!b.scored && b.time < now - HIT_WIN) {
+        b.scored = true; b.missed = true;
+        charVY += MISS_PEN;
+        setFB('MISS!', '#ff4444');
+      }
+    }
+  }
+
+  // Decay block hit flashes
+  for (const b of beats) {
+    if (b.hitFlash > 0) b.hitFlash = Math.max(0, b.hitFlash - dt * 7);
+  }
+  beats = beats.filter(b => b.time > now - 2.5);
+
+  // Physics
+  if (gameState === 'playing') {
+    charVY += GRAVITY;
+    charY   = Math.max(0, Math.min(1, charY + charVY));
+    if (charY >= 0.99) {
+      gameState     = 'dead';
+      gameRunning   = false;
+      deathTimer    = 1.6;
+      beatHighScore = score > highScore;
+      if (beatHighScore) highScore = score;
+    }
+  } else if (gameState === 'dead') {
+    deathTimer -= dt;
+    if (deathTimer <= 0) {
+      if (beatHighScore) {
+        gameState  = 'highscore';
+        deathTimer = 2.2;
+      } else {
+        showStartScreen(); return;
+      }
+    }
+  } else if (gameState === 'highscore') {
+    deathTimer -= dt;
+    if (deathTimer <= 0) { showStartScreen(); return; }
+  }
+
+  // Decays
+  snareFlash  = Math.max(0, snareFlash  - dt * 10);
+  kickFlash   = Math.max(0, kickFlash   - dt * 10);
+  hihatFlash  = Math.max(0, hihatFlash  - dt * 10);
+  tomFlash    = Math.max(0, tomFlash    - dt * 10);
+  markerFlash = Math.max(0, markerFlash - dt * 6);
+  fb.timer    = Math.max(0, fb.timer    - dt);
+
+  // Button brightness
+  const fl = (v) => v > 0 ? `brightness(${(1 + v * 0.65).toFixed(2)})` : '';
+  snareBtn.style.filter = fl(snareFlash);
+  kickBtn.style.filter  = fl(kickFlash);
+  hihatBtn.style.filter = fl(hihatFlash);
+  tomBtn.style.filter   = fl(tomFlash);
+
+  drawLane(now);
+  drawGame(dt);
+  animId = requestAnimationFrame(loop);
+}
+
+// ── STATE MACHINE ────────────────────────────────────────────
+function showStartScreen() {
+  gameState   = 'start';
+  gameRunning = false;
+  startOvl.style.display = 'flex';
+  charY  = 0.15;
+  charVY = 0;
+  beats  = [];
+  fb     = { text: '', color: '#fff', timer: 0 };
+  document.getElementById('hi-score-display').textContent =
+    highScore > 0 ? 'HI SCORE: ' + highScore : 'HI: 0';
+}
+
+function startGame() {
+  const ac = getAC();
+  if (ac.state === 'suspended') ac.resume();
+  startOvl.style.display = 'none';
+
+  // Reset
+  gameState    = 'countdown';
+  gameRunning  = false;
+  charY        = 0.15;
+  charVY       = 0;
+  beats        = [];
+  beatGenIdx   = 0;
+  backSchedSub = -1;
+  markerFlash  = 0;
+  fb           = { text: '', color: '#fff', timer: 0 };
+  score        = 0;
+  beatHighScore = false;
+  document.getElementById('score-display').textContent = 'SCORE: 0';
+
+  // Countdown: 4 beats before song
+  const now = ac.currentTime;
+  countdownEnd = now + 4 * BEAT + 0.05;
+  songStart    = countdownEnd;
+
+  // Schedule count beeps
+  for (let i = 0; i < 4; i++) playCountBeep(now + i * BEAT + 0.05);
+
+  lastTs = null;
+  if (animId) cancelAnimationFrame(animId);
+  animId = requestAnimationFrame(loop);
+}
+
+// ── EVENTS ───────────────────────────────────────────────────
+startOvl.addEventListener('pointerdown', startGame);
+snareBtn.addEventListener('pointerdown', e => { e.preventDefault(); handleInput('snare'); });
+kickBtn.addEventListener('pointerdown',  e => { e.preventDefault(); handleInput('kick');  });
+hihatBtn.addEventListener('pointerdown', e => { e.preventDefault(); handleInput('hihat'); });
+tomBtn.addEventListener('pointerdown',   e => { e.preventDefault(); handleInput('tom');   });
+
+document.addEventListener('keydown', e => {
+  if (e.repeat) return;
+  if (e.key === 'ArrowLeft')  { e.preventDefault(); handleInput('snare'); }
+  if (e.key === 'ArrowRight') { e.preventDefault(); handleInput('kick');  }
+  if (e.key === 'ArrowUp')    { e.preventDefault(); handleInput('hihat'); }
+  if (e.key === 'ArrowDown')  { e.preventDefault(); handleInput('tom');   }
+});
+
+window.addEventListener('resize', resizeAll);
+
+// ── INIT ─────────────────────────────────────────────────────
+resizeAll();
+</script>
+</body>
+</html>
